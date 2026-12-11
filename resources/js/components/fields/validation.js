@@ -456,19 +456,30 @@ function runCustomValidations(value, config, matchValues = {}) {
           break;
         case 'pattern':
           try {
-            const regex = new RegExp(rule.regex, rule.flags || '');
-            if (value && !regex.test(value)) {
-              errors.push(rule.message || 'Invalid format');
+            // Graphene uses regex; builder UI may store pattern — accept both
+            const patternSource = rule.regex || rule.pattern;
+            if (patternSource) {
+              const regex = new RegExp(patternSource, rule.flags || '');
+              if (value && !regex.test(value)) {
+                errors.push(rule.message || 'Invalid format');
+              }
             }
           } catch {
             errors.push('Invalid pattern');
           }
           break;
         case 'matches':
-          if (matchValues && value !== matchValues[rule.name]) {
+        case 'matchesfieldvalue': {
+          const allowedValues = rule.value || rule.values;
+          if (Array.isArray(allowedValues) && allowedValues.length > 0) {
+            if (value && !allowedValues.map(String).includes(String(value))) {
+              errors.push(rule.message || 'Please enter a valid value');
+            }
+          } else if (matchValues && rule.name && value !== matchValues[rule.name]) {
             errors.push(rule.message || `Must match ${rule.name}`);
           }
           break;
+        }
         default:
           break;
       }
@@ -577,81 +588,59 @@ function validateArray(value, config, matchValues = {}) {
     return errors; // Return early if required array is empty
   }
   
-  // Validate each item in the array
-  // Track if we have at least one non-empty item (for minItems requirement)
-  let hasNonEmptyItem = false;
-  let nonEmptyItemCount = 0;
-  
+  // Graphene-style: min/max apply to instance count (value.length), not "items with data".
+  // An empty fieldset slot still counts toward min when it is already rendered.
+  if (minItems !== undefined && minItems > 0 && value.length < minItems) {
+    errors.push(`At least ${minItems} item(s) required.`);
+  }
+
+  // Validate each instance. Empty placeholders are allowed; nested required fields still run.
   value.forEach((item, index) => {
     if (config.fields && Array.isArray(config.fields)) {
-      // Array of fieldsets - check if item is empty first
       const isEmpty = isFieldsetEmpty(item, config.fields);
-      
-      if (!isEmpty) {
-        hasNonEmptyItem = true;
-        nonEmptyItemCount++;
-        // Only validate non-empty items
-        // Don't pass the array's required flag to individual fieldset items
-        const fieldsetConfig = { 
-          ...config, 
-          fields: config.fields,
-          required: false, // Individual items in an array are not required (the array itself is)
-          type: 'fieldset'
-        };
-        const fieldsetErrors = validateFieldset(item, fieldsetConfig, matchValues);
-        if (fieldsetErrors.length > 0) {
-          fieldsetErrors.forEach(error => {
-            errors.push(`Item ${index + 1}: ${error}`);
-          });
-        }
+      // Skip fully empty placeholders unless nested fields mark required
+      const hasRequiredChild = config.fields.some((f) => {
+        if (!f) return false;
+        return f.required === true || f.required === 'true';
+      });
+      if (isEmpty && !hasRequiredChild) {
+        return;
       }
-      // Skip validation for empty items - they're allowed as placeholders
+
+      const fieldsetConfig = {
+        ...config,
+        fields: config.fields,
+        required: false,
+        type: 'fieldset',
+      };
+      const fieldsetErrors = validateFieldset(item, fieldsetConfig, matchValues);
+      if (fieldsetErrors.length > 0) {
+        fieldsetErrors.forEach((error) => {
+          errors.push(`Item ${index + 1}: ${error}`);
+        });
+      }
     } else {
-      // Array of simple values - check if item has data first
-      const isEmpty = item === undefined || item === null || item === '' || 
-                      (Array.isArray(item) && item.length === 0);
-      
-      if (!isEmpty) {
-        hasNonEmptyItem = true;
-        nonEmptyItemCount++;
-      }
-      
-      // Validate each item (even empty ones for format validation)
-      // Don't pass the array's required flag to individual items
       const itemConfig = {
         type: config.type || 'text',
-        required: false, // Individual items in an array are not required (the array itself is)
+        required: false,
         minLength: config.minLength,
         maxLength: config.maxLength,
         pattern: config.pattern,
         min: config.min,
         max: config.max,
-        ...config
+        ...config,
       };
-      // Remove the array-specific config from item validation
       delete itemConfig.array;
-      delete itemConfig.required; // Already set to false above
+      itemConfig.required = false;
       const itemErrors = validateField(item, itemConfig, matchValues);
       if (itemErrors.length > 0) {
-        itemErrors.forEach(error => {
+        itemErrors.forEach((error) => {
           errors.push(`Item ${index + 1}: ${error}`);
         });
       }
     }
   });
-  
-  // Check minItems requirement - need at least minItems non-empty items
-  if (minItems !== undefined && minItems > 0) {
-    if (nonEmptyItemCount < minItems) {
-      if (nonEmptyItemCount === 0 && value.length > 0) {
-        // We have items but they're all empty
-        errors.push(`At least ${minItems} item(s) with data are required.`);
-      } else {
-        // We don't have enough non-empty items
-        errors.push(`At least ${minItems} item(s) with data are required.`);
-      }
-    }
-  }
+
   return errors;
 }
 
