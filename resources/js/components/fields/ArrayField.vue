@@ -106,7 +106,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, defineAsyncComponent } from 'vue';
 import TextField from './TextField.vue';
 import TextAreaField from './TextAreaField.vue';
 import TelField from './TelField.vue';
@@ -124,9 +124,11 @@ import ComboboxField from './ComboboxField.vue';
 import RangeField from './RangeField.vue';
 import CheckboxField from './CheckboxField.vue';
 import SwitchField from './SwitchField.vue';
-import FieldsetField from './FieldsetField.vue';
 import OutputField from './OutputField.vue';
 import { isMultipleFlag } from './functions.js';
+
+// Async to break ArrayField ↔ FieldsetField circular import (otherwise fieldset items render blank)
+const FieldsetField = defineAsyncComponent(() => import('./FieldsetField.vue'));
 
 const props = defineProps({
   field: {
@@ -200,7 +202,7 @@ const minItems = computed(() => {
   const parsed = Number(raw);
   return Number.isFinite(parsed) ? Math.max(parsed, 0) : 0;
 });
-const maxItems = computed(() => arrayConfig.value.max || 10);
+const maxItems = computed(() => arrayConfig.value.max || 5);
 const addConfig = computed(() => arrayConfig.value.add || {});
 const duplicateConfig = computed(() => arrayConfig.value.duplicate || {});
 const removeConfig = computed(() => arrayConfig.value.remove || {});
@@ -219,13 +221,16 @@ const initializeArray = () => {
   const optionalEmptyDefault = !isFieldRequired() && minItems.value === 0;
 
   if (Array.isArray(props.value)) {
-    arrayValues.value = [...props.value];
+    arrayValues.value = props.value.map((item) =>
+      item === undefined || item === null || item === ''
+        ? getDefaultValue()
+        : item
+    );
   } else {
-    // Optional + min 0: start empty so the Add button is the default UI
     const initialCount = optionalEmptyDefault
       ? 0
       : Math.max(minItems.value, isFieldRequired() ? 1 : 0);
-    arrayValues.value = Array(initialCount).fill('').map(() => getDefaultValue());
+    arrayValues.value = Array.from({ length: initialCount }, () => getDefaultValue());
   }
   // Ensure we have at least minItems (skip padding for optional min 0)
   if (!optionalEmptyDefault) {
@@ -233,7 +238,7 @@ const initializeArray = () => {
       arrayValues.value.push(getDefaultValue());
     }
   }
-  emit('update:value', arrayValues.value);
+  emit('update:value', [...arrayValues.value]);
 };
 
 // Get default value for the field type

@@ -294,11 +294,14 @@ const getSafeFieldValue = (field) => {
   if (field.type === 'fieldset') {
     // If fieldset has array attribute, it should be handled as an array
     if (field.array) {
-      return Array.isArray(fieldValue) ? fieldValue : [];
+      if (Array.isArray(fieldValue)) return fieldValue;
+      // Never wipe a stored object to [] — wrap so remap_attributes-style data survives
+      if (fieldValue && typeof fieldValue === 'object') return [fieldValue];
+      return [];
     }
     // Regular fieldset: must be an object
     const value = formData.value[field.name] || field.defaultValue || {};
-    return (typeof value === 'object' && value !== null) ? value : {};
+    return (typeof value === 'object' && value !== null && !Array.isArray(value)) ? value : {};
   }
 
   // Handle booleans
@@ -317,7 +320,9 @@ const getSafeFieldValue = (field) => {
 
   // Handle arrays/multiple-selection (unless field is explicitly object-display)
   if (!field.isObject && (field.array || isMultipleFlag(field.multiple))) {
-    return Array.isArray(fieldValue) ? fieldValue : [];
+    if (Array.isArray(fieldValue)) return fieldValue;
+    if (fieldValue && typeof fieldValue === 'object') return [fieldValue];
+    return [];
   }
 
   // field.isObject: display object/array as JSON string (e.g. textarea with last_response)
@@ -340,18 +345,18 @@ const getSafeFieldValue = (field) => {
   return fieldValue ?? field.defaultValue ?? '';
 };
 
-// Check if a fieldset field is ready to render (has proper object value)
+// Check if a fieldset field is ready to render (has proper object/array value)
 const isFieldsetReady = (field) => {
   if (field.type !== 'fieldset') return true;
   const value = formData.value[field.name];
-  
-  // If fieldset has array attribute, it should be an array
+
+  // Array fieldsets: array ready, or legacy object that we wrap on read
   if (field.array) {
-    return Array.isArray(value);
+    return Array.isArray(value) || (value && typeof value === 'object');
   }
-  
-  // Regular fieldset should be an object
-  return typeof value === 'object' && value !== null;
+
+  // Regular fieldset should be a plain object (array legacy is normalized on merge)
+  return (typeof value === 'object' && value !== null) || value === undefined;
 };
 
 // Get the appropriate component for a field type
@@ -391,17 +396,17 @@ const handleFieldChange = (fieldName, value) => {
   const field = props.formConfig.fields.find(f => f && f.name === fieldName);
   if (field && field.type === 'fieldset') {
 
-    // If fieldset has array attribute, ensure it's an array
+    // If fieldset has array attribute, ensure it's an array — never drop object payload
     if (field.array) {
       if (!Array.isArray(value)) {
-
-        value = [];
+        value = value && typeof value === 'object' ? [value] : [];
       }
     } else {
       // Regular fieldset: ensure it's an object
-      if (typeof value !== 'object' || value === null) {
-
-        value = {};
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        value = Array.isArray(value) && value[0] && typeof value[0] === 'object'
+          ? { ...value[0] }
+          : {};
       }
     }
 
@@ -782,18 +787,29 @@ const initializeFormData = () => {
       if (field && field.type === 'fieldset') {
         // If fieldset has array attribute, it should be an array
         if (field.array) {
-          // For array fieldsets, use the initialData array directly if it's an array
           if (Array.isArray(props.initialData[key])) {
             newData[key] = props.initialData[key];
           } else if (typeof props.initialData[key] === 'object' && props.initialData[key] !== null) {
-            // If it's an object but should be array, convert it
-            newData[key] = [];
+            // CRITICAL: never wipe object → [] (this deleted remap_attributes on version change).
+            // Preserve by wrapping the existing object as a single array item.
+            newData[key] = [props.initialData[key]];
           }
         } else {
-          // Regular fieldset: merge objects
-          if (typeof props.initialData[key] === 'object' && props.initialData[key] !== null) {
-            newData[key] = { ...newData[key], ...props.initialData[key] };
+          // Regular fieldset: merge objects (if legacy data was an array, use first item)
+          const incoming = props.initialData[key];
+          if (Array.isArray(incoming) && incoming[0] && typeof incoming[0] === 'object') {
+            newData[key] = { ...(newData[key] || {}), ...incoming[0] };
+          } else if (typeof incoming === 'object' && incoming !== null) {
+            newData[key] = { ...newData[key], ...incoming };
           }
+        }
+      } else if (field && field.array) {
+        if (Array.isArray(props.initialData[key])) {
+          newData[key] = props.initialData[key];
+        } else if (typeof props.initialData[key] === 'object' && props.initialData[key] !== null) {
+          newData[key] = [props.initialData[key]];
+        } else {
+          newData[key] = props.initialData[key];
         }
       } else {
         newData[key] = props.initialData[key];

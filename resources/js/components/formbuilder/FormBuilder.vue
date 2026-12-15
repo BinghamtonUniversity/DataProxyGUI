@@ -2,7 +2,7 @@
 <template>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></link>
 
-  <div ref="formBuilderRootRef" :class="bare ? '@container' : [formbuilderTheme.container, '@container']">
+  <div ref="formBuilderRootRef" :class="bare ? ['@container', 'min-h-[32rem]'] : [formbuilderTheme.container, '@container', 'min-h-[32rem]']">
     <!-- <div :class="formbuilderTheme.headerContainer">
       <h1 :class="formbuilderTheme.header">FormBuilder</h1>
       <p :class="formbuilderTheme.subheader">Drag field types above the canvas. Reorder fields. Configure field properties.</p>
@@ -13,25 +13,39 @@
         <div :class="formbuilderTheme.configSection">
           <h4 :class="formbuilderTheme.configHeader + ' mb-3'">Form Configuration</h4>
           
-          <!-- Navigation Breadcrumb -->
+          <!-- Navigation tree: text highlight (no box); click enters section and selects first child -->
           <div v-if="navigationPath.length > 0" class="mb-4 p-3 bg-surface-container-low rounded-lg border border-outline-variant">
             <div class="text-sm text-on-surface-variant mb-2">Navigation:</div>
             <div class="space-y-1">
               <button
+                type="button"
                 @click="navigateToLevel(-1)"
-                class="block w-full text-left text-primary hover:text-primary-high transition-colors duration-200 font-medium">
+                :class="[
+                  'block w-full text-left px-1 py-0.5 font-medium transition-colors duration-200',
+                  'text-on-surface-variant hover:text-emerald-400'
+                ]">
                 {{ formName }}
               </button>
               <template v-for="(item, index) in navigationPath" :key="index">
                 <div
                   class="flex items-center gap-1"
                   :style="{ paddingLeft: `${(index + 1) * 0.75}rem` }">
-                  <svg class="w-3 h-3 text-on-surface-variant" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg class="w-3 h-3 shrink-0 text-on-surface-variant" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                   </svg>
                   <button
-                    @click="navigateToLevel(index)"
-                    class="text-primary hover:text-primary-high transition-colors duration-200 font-medium">
+                    type="button"
+                    @click="navigateIntoSectionFromNav(index)"
+                    :title="'Open: ' + item.label"
+                    :class="[
+                      'flex-1 text-left px-1 py-0.5 font-medium transition-colors duration-200',
+                      index === navigationPath.length - 1
+                        ? 'text-emerald-400 font-semibold underline decoration-emerald-400/70 underline-offset-4'
+                        : 'text-on-surface-variant hover:text-emerald-400'
+                    ]"
+                    :style="index === navigationPath.length - 1
+                      ? { WebkitTextStroke: '0.35px rgb(52 211 153)' }
+                      : undefined">
                     {{ item.label }}
                   </button>
                 </div>
@@ -66,7 +80,8 @@
             <div class="flex flex-row gap-1"><div v-for="type in getFieldTypesByCategory('input')" :key="type.type"
                 draggable="true"
                 @dragstart="onDragStart($event, type)"
-                class="flex flex-col items-center justify-center p-2 bg-white dark:bg-gray-700 border-2 border-outline rounded-lg cursor-move hover:border-primary hover:shadow-elevation-2 transition-all duration-200 group min-w-[80px]">
+                @click="onPaletteClick(type)"
+                class="flex flex-col items-center justify-center p-2 bg-white dark:bg-gray-700 border-2 border-outline rounded-lg cursor-pointer hover:border-primary hover:shadow-elevation-2 transition-all duration-200 group min-w-[80px]">
                 <!-- Icon -->
                 <div class="mb-1">
                   <svg class="w-6 h-6 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -86,7 +101,8 @@
               <div v-for="type in getFieldTypesByCategory('options')" :key="type.type"
                 draggable="true"
                 @dragstart="onDragStart($event, type)"
-                class="flex flex-col items-center justify-center px-2 py-2 bg-white dark:bg-gray-700 border-2 border-outline rounded-lg cursor-move hover:border-primary hover:shadow-elevation-2 transition-all duration-200 group min-w-[80px]">
+                @click="onPaletteClick(type)"
+                class="flex flex-col items-center justify-center px-2 py-2 bg-white dark:bg-gray-700 border-2 border-outline rounded-lg cursor-pointer hover:border-primary hover:shadow-elevation-2 transition-all duration-200 group min-w-[80px]">
                 <!-- Icon -->
                 <div class="mb-1">
                   <svg class="w-6 h-6 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -106,7 +122,8 @@
               <div v-for="type in getFieldTypesByCategory('boolean')" :key="type.type"
                 draggable="true"
                 @dragstart="onDragStart($event, type)"
-                class="flex flex-col items-center justify-center px-2 py-2 bg-white dark:bg-gray-700 border-2 border-outline rounded-lg cursor-move hover:border-primary hover:shadow-elevation-2 transition-all duration-200 group min-w-[80px]">
+                @click="onPaletteClick(type)"
+                class="flex flex-col items-center justify-center px-2 py-2 bg-white dark:bg-gray-700 border-2 border-outline rounded-lg cursor-pointer hover:border-primary hover:shadow-elevation-2 transition-all duration-200 group min-w-[80px]">
                 <!-- Icon -->
                 <div class="mb-1">
                   <svg class="w-6 h-6 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -126,7 +143,8 @@
               <div v-for="type in getFieldTypesByCategory('section')" :key="type.type"
                 draggable="true"
                 @dragstart="onDragStart($event, type)"
-                class="flex flex-col items-center justify-center px-2 py-2 bg-white dark:bg-gray-700 border-2 border-outline rounded-lg cursor-move hover:border-primary hover:shadow-elevation-2 transition-all duration-200 group min-w-[80px]">
+                @click="onPaletteClick(type)"
+                class="flex flex-col items-center justify-center px-2 py-2 bg-white dark:bg-gray-700 border-2 border-outline rounded-lg cursor-pointer hover:border-primary hover:shadow-elevation-2 transition-all duration-200 group min-w-[80px]">
                 <!-- Icon -->
                 <div class="mb-1">
                   <svg class="w-6 h-6 text-gray-600 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -178,13 +196,31 @@
                         ? formbuilderTheme.fieldCardSelected
                         : formbuilderTheme.fieldCardUnselected
                     ]">
-                    <!-- Drag Handle -->
-                    <div class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                      <div class="w-6 h-6 bg-surface-container-high rounded-lg flex items-center justify-center cursor-move">
+                    <!-- Card actions: grip, duplicate (green), trash (red, far right) -->
+                    <div class="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200" @click.stop>
+                      <div class="w-6 h-6 bg-surface-container-high rounded-lg flex items-center justify-center cursor-move" title="Drag to reorder">
                         <svg class="w-4 h-4 text-on-surface-variant" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16"></path>
                         </svg>
                       </div>
+                      <button
+                        type="button"
+                        class="w-6 h-6 bg-surface-container-high rounded-lg flex items-center justify-center hover:bg-emerald-500/15"
+                        title="Duplicate field"
+                        @click.stop="duplicateField(getOriginalIndex(index))">
+                        <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="w-6 h-6 bg-surface-container-high rounded-lg flex items-center justify-center hover:bg-red-500/15"
+                        title="Remove field"
+                        @click.stop="removeField(getOriginalIndex(index))">
+                        <svg class="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                        </svg>
+                      </button>
                     </div>
                     
                     <!-- Field Preview -->
@@ -222,7 +258,7 @@
         </div>
       </div>
       <!-- Right: Field Configuration Sidebar (floats while page scrolls) -->
-      <div ref="configColumnRef" class="col-start-2 row-start-1 row-span-2 min-w-0 w-full self-start @6xl:col-start-3 @6xl:row-span-1">
+      <div ref="configColumnRef" class="col-start-2 row-start-1 row-span-2 min-h-[32rem] min-w-0 w-full self-start @6xl:col-start-3 @6xl:row-span-1">
         <!-- Field Configuration -->
         <div
           ref="configPanelRef"
@@ -1063,6 +1099,7 @@ import FormViewer from '../formviewer/FormViewer.vue';
 import ConditionalLogic from '../formbuilder/components/ConditionalLogic.vue';
 import { getThemeClasses } from '../Theme.js';
 import { useToaster } from '@/composables/useToaster';
+import { buildFormJson } from './grapheneFieldExport.js';
 
 // Import all dynamic field components
 import {
@@ -1170,10 +1207,11 @@ const previewPosition = ref(null);
 const previewElement = ref(null);
 const showPreviewJson = ref(false); // <-- Define showPreviewJson as a ref
 
-// Navigation data for managing nested fieldsets
+// Navigation data for managing nested fieldsets (index + label only — never store field object refs)
 const navigationPath = ref([]);
 const currentFieldsetIndex = ref(null);
 const currentFieldset = ref(null);
+const paletteDragOccurred = ref(false);
 
 // Computed property to create fields with preview elements
 const currentFieldsWithPreviews = computed(() => {
@@ -1380,10 +1418,25 @@ function getFieldProps(field) {
 }
 
 function onDragStart(event, type) {
+  paletteDragOccurred.value = true;
   event.dataTransfer.setData('application/json', JSON.stringify(type));
   event.dataTransfer.effectAllowed = 'copy';
   isDragging.value = true;
   previewElement.value = type;
+}
+
+function onPaletteClick(type) {
+  // Ignore click that follows a drag
+  if (paletteDragOccurred.value) {
+    paletteDragOccurred.value = false;
+    return;
+  }
+  const position =
+    selectedFieldIndex.value !== null && selectedFieldIndex.value !== undefined
+      ? selectedFieldIndex.value + 1
+      : getCurrentFields().length;
+  const newField = createFieldFromPalette(type);
+  insertFieldAt(position, newField);
 }
 
 function onFieldDragStart(event, fieldIndex) {
@@ -1446,7 +1499,10 @@ function onDragEnd(event) {
   dragOverIndex.value = null;
   previewPosition.value = null;
   previewElement.value = null;
-  // Reset canvas background
+  // Allow a tick so the trailing click from a drag does not add a field
+  setTimeout(() => {
+    paletteDragOccurred.value = false;
+  }, 0);
   const canvas = event.currentTarget;
   if (canvas) {
     canvas.style.backgroundColor = '';
@@ -1513,228 +1569,231 @@ function calculateDropPosition(event) {
   return fieldElements.length;
 }
 
+/**
+ * Walk live fields.value by navigation indexes. Never use cached field object refs.
+ */
+function resolveFieldsetByPath(path = navigationPath.value) {
+  let list = fields.value;
+  let fieldset = null;
+  for (const item of path) {
+    fieldset = list?.[item.index];
+    if (!fieldset || fieldset.type !== 'fieldset') {
+      return null;
+    }
+    if (!Array.isArray(fieldset.fields)) {
+      fieldset.fields = [];
+    }
+    list = fieldset.fields;
+  }
+  return fieldset;
+}
+
+function rebindNavigationPath() {
+  const newPath = [];
+  let list = fields.value || [];
+  for (const item of navigationPath.value) {
+    const field = list?.[item.index];
+    if (!field || field.type !== 'fieldset') {
+      break;
+    }
+    if (!Array.isArray(field.fields)) {
+      field.fields = [];
+    }
+    newPath.push({
+      index: item.index,
+      label: field.label || 'Unnamed Section',
+    });
+    list = field.fields;
+  }
+  navigationPath.value = newPath;
+  if (newPath.length === 0) {
+    currentFieldsetIndex.value = null;
+    currentFieldset.value = null;
+  } else {
+    currentFieldsetIndex.value = newPath[newPath.length - 1].index;
+    currentFieldset.value = resolveFieldsetByPath(newPath);
+  }
+  const current = getCurrentFieldsList();
+  if (selectedFieldIndex.value !== null && selectedFieldIndex.value >= current.length) {
+    selectedFieldIndex.value = current.length > 0 ? current.length - 1 : null;
+  }
+}
+
+function getCurrentFieldsList() {
+  if (navigationPath.value.length === 0) {
+    if (!Array.isArray(fields.value)) {
+      fields.value = [];
+    }
+    return fields.value;
+  }
+  const fieldset = resolveFieldsetByPath();
+  if (!fieldset) {
+    navigationPath.value = [];
+    currentFieldsetIndex.value = null;
+    currentFieldset.value = null;
+    if (!Array.isArray(fields.value)) {
+      fields.value = [];
+    }
+    return fields.value;
+  }
+  if (!Array.isArray(fieldset.fields)) {
+    fieldset.fields = [];
+  }
+  currentFieldset.value = fieldset;
+  currentFieldsetIndex.value = navigationPath.value[navigationPath.value.length - 1]?.index ?? null;
+  return fieldset.fields;
+}
+
+function createFieldFromPalette(type) {
+  let defaultType = 'text';
+  let defaultLabel = 'New Field';
+  switch (type.category) {
+    case 'input':
+      defaultType = 'text';
+      defaultLabel = 'Text Field';
+      break;
+    case 'options':
+      defaultType = 'select';
+      defaultLabel = 'Dropdown';
+      break;
+    case 'boolean':
+      defaultType = 'checkbox';
+      defaultLabel = 'Checkbox';
+      break;
+    case 'section':
+      defaultType = 'fieldset';
+      defaultLabel = 'Section';
+      break;
+  }
+  const newField = {
+    allowDuplication: false,
+    enableValidate: false,
+    validate: [],
+    validationWhen: true,
+    type: defaultType,
+    label: defaultLabel,
+    name: `${defaultType}_${Date.now()}`.replace(/[^a-zA-Z0-9_-]/g, ''),
+    placeholder: '',
+    value: type.category === 'boolean' ? 'false' : '',
+    help: '',
+    info: '',
+    updateKey: 0,
+    show: 'true',
+    edit: 'true',
+    parse: 'true',
+    required: 'false',
+    width: '12',
+    offset: '0',
+    options:
+      defaultType === 'checkbox' || defaultType === 'switch'
+        ? [
+            { label: 'false', value: 'false' },
+            { label: 'true', value: 'true' },
+          ]
+        : undefined,
+  };
+  if (defaultType === 'select' || defaultType === 'combobox' || defaultType === 'radio') {
+    newField.options = [
+      { label: 'Option 1', value: 'option1' },
+      { label: 'Option 2', value: 'option2' },
+    ];
+  } else if (defaultType === 'range') {
+    newField.min = 0;
+    newField.max = 100;
+    newField.step = 1;
+  } else if (defaultType === 'fieldset') {
+    newField.fields = [];
+  }
+  return newField;
+}
+
+function insertFieldAt(position, newField) {
+  const currentFields = getCurrentFieldsList();
+  const pos = Math.max(0, Math.min(position ?? currentFields.length, currentFields.length));
+  currentFields.splice(pos, 0, newField);
+  selectedFieldIndex.value = pos;
+  nextTick(() => {
+    emitFormDataUpdate();
+  });
+}
+
+function deepCloneFieldForDuplicate(field) {
+  const clone = JSON.parse(JSON.stringify(field));
+  const stamp = Date.now();
+  const rename = (f, suffix) => {
+    f.name = `${f.type || 'field'}_${stamp}${suffix}`.replace(/[^a-zA-Z0-9_-]/g, '');
+    f.updateKey = 0;
+    if (Array.isArray(f.fields)) {
+      f.fields.forEach((child, i) => rename(child, `_${i}`));
+    }
+  };
+  rename(clone, '');
+  return clone;
+}
+
+function duplicateField(index) {
+  const currentFields = getCurrentFieldsList();
+  const source = currentFields[index];
+  if (!source) return;
+  const clone = deepCloneFieldForDuplicate(source);
+  insertFieldAt(index + 1, clone);
+}
+
 function createAndAddField(event, position) {
   const typeData = event.dataTransfer.getData('application/json');
+  paletteDragOccurred.value = false;
 
-  if (typeData) {
-    try {
-      const dragData = JSON.parse(typeData);
-      
-      // Handle field reordering
-      if (dragData.type === 'field-reorder') {
-        const currentFields = getCurrentFields();
-        const sourceIndex = dragData.fieldIndex;
-        
-        // Don't do anything if dropping on the same position
-        if (sourceIndex === position) {
-          return;
-        }
-        
-        // If we're in a nested fieldset, get the actual fieldset from the structure
-        if (navigationPath.value.length > 0) {
-          const pathItem = navigationPath.value[navigationPath.value.length - 1];
-          // Get the parent fields array
-          const parentFields = navigationPath.value.length > 1 
-            ? navigationPath.value[navigationPath.value.length - 2].field.fields
-            : fields.value;
-          
-          // Get the actual fieldset from the structure
-          const actualFieldset = parentFields && parentFields[pathItem.index];
-          
-          if (actualFieldset && actualFieldset.type === 'fieldset') {
-            // Ensure the fieldset has a fields array
-            if (!actualFieldset.fields) {
-              actualFieldset.fields = [];
-              return;
-            }
-            const fieldsetFields = actualFieldset.fields;
-            // Remove the field from its original position
-            const [movedField] = fieldsetFields.splice(sourceIndex, 1);
-            
-            // Adjust the target position if we removed an element before it
-            const adjustedPosition = sourceIndex < position ? position - 1 : position;
-            
-            // Insert the field at the new position
-            fieldsetFields.splice(adjustedPosition, 0, movedField);
-            
-            // Update currentFieldset reference
-            currentFieldset.value = actualFieldset;
-            
-            // Update selection to the new position
-            selectedFieldIndex.value = adjustedPosition;
-            
-            // Manually trigger update for nested fieldsets
-            nextTick(() => {
-              emitFormDataUpdate();
-            });
-          }
-        } else {
-          // Root level - modify directly
-          const [movedField] = currentFields.splice(sourceIndex, 1);
-          
-          // Adjust the target position if we removed an element before it
-          const adjustedPosition = sourceIndex < position ? position - 1 : position;
-          
-          // Insert the field at the new position
-          currentFields.splice(adjustedPosition, 0, movedField);
-          
-          // Update selection to the new position
-          selectedFieldIndex.value = adjustedPosition;
-        }
+  if (!typeData) return;
+
+  try {
+    const dragData = JSON.parse(typeData);
+
+    if (dragData.type === 'field-reorder') {
+      const currentFields = getCurrentFieldsList();
+      const sourceIndex = dragData.fieldIndex;
+
+      if (sourceIndex === position) {
         return;
       }
-      
-      // Handle new field creation (existing logic)
-      const type = dragData;
-      let defaultType = 'text';
-      let defaultLabel = 'New Field';
-      switch (type.category) {
-        case 'input':
-          defaultType = 'text';
-          defaultLabel = 'Text Field';
-          break;
-        case 'options':
-          defaultType = 'select';
-          defaultLabel = 'Dropdown';
-          break;
-        case 'boolean':
-          defaultType = 'checkbox';
-          defaultLabel = 'Checkbox';
-          break;
-        case 'section':
-          defaultType = 'fieldset';
-          defaultLabel = 'Section';
-          break;
-      }
-      const newField = {
-        allowDuplication:false,
-        enableValidate: false,
-        validate: [],
-        validationWhen: true, // Todo
-        type: defaultType,
-        label: defaultLabel,
-        name: `${defaultType}_${Date.now()}`.replace(/[^a-zA-Z0-9_-]/g, ''),
-        placeholder: '',
-        value: (type.category === 'boolean') ? 'false' : '',
-        help: '',
-        info: '',
-        updateKey: 0,
-        show: 'true',
-        edit: 'true',
-        parse: 'true',
-        required: 'false',
-        width: '12',
-        offset: '0',
-        options: (defaultType === 'checkbox' || defaultType === 'switch')
-          ? [
-              { label: 'false', value: 'false' },
-              { label: 'true', value: 'true' }
-            ]
-          : undefined,
-      };
-      if (defaultType === 'select' || defaultType === 'combobox' || defaultType === 'radio') {
-        newField.options = [
-          { label: 'Option 1', value: 'option1' },
-          { label: 'Option 2', value: 'option2' }
-        ];
 
-      } else if (defaultType === 'range') {
-        newField.min = 0;
-        newField.max = 100;
-        newField.step = 1;
-      } else if (defaultType === 'fieldset') {
-        newField.fields = [];
-      } else if (defaultType === 'array') {
-        newField.arrayMin = null;
-        newField.arrayMax = null;
-        newField.duplicateEnable = 'auto';
-        newField.removeEnable = 'auto';
-        newField.duplicateClone = false;
-      }
-      // If we're in a nested fieldset, get the actual fieldset from the structure
-      if (navigationPath.value.length > 0) {
-        const pathItem = navigationPath.value[navigationPath.value.length - 1];
-        // Get the parent fields array
-        const parentFields = navigationPath.value.length > 1 
-          ? navigationPath.value[navigationPath.value.length - 2].field.fields
-          : fields.value;
-        
-        // Get the actual fieldset from the structure
-        const actualFieldset = parentFields && parentFields[pathItem.index];
-        
-        if (actualFieldset && actualFieldset.type === 'fieldset') {
-          // Ensure the fieldset has a fields array
-          if (!actualFieldset.fields) {
-            actualFieldset.fields = [];
-          }
-          // Directly modify the actual fieldset's fields array
-          actualFieldset.fields.splice(position, 0, newField);
-          // Update currentFieldset reference
-          currentFieldset.value = actualFieldset;
-          // Manually trigger update for nested fieldsets
-          nextTick(() => {
-            emitFormDataUpdate();
-          });
-        }
-      } else {
-        // Root level - modify directly
-        const currentFields = getCurrentFields();
-        currentFields.splice(position, 0, newField);
-      }
-      
-      selectedFieldIndex.value = position;
-    } catch (error) {
-      console.error('Error parsing dropped data:', error);
+      const [movedField] = currentFields.splice(sourceIndex, 1);
+      if (!movedField) return;
+
+      const adjustedPosition = sourceIndex < position ? position - 1 : position;
+      currentFields.splice(adjustedPosition, 0, movedField);
+      selectedFieldIndex.value = adjustedPosition;
+      nextTick(() => {
+        emitFormDataUpdate();
+      });
+      return;
     }
+
+    const newField = createFieldFromPalette(dragData);
+    insertFieldAt(position, newField);
+  } catch (error) {
+    console.error('Error parsing dropped data:', error);
   }
 }
 
 function selectField(index) {
-  // Simple selection - just set the selectedFieldIndex
   selectedFieldIndex.value = index;
-  
 }
 
 function removeField(index) {
-  // If we're in a nested fieldset, get the actual fieldset from the structure
-  if (navigationPath.value.length > 0) {
-    const pathItem = navigationPath.value[navigationPath.value.length - 1];
-    // Get the parent fields array
-    const parentFields = navigationPath.value.length > 1 
-      ? navigationPath.value[navigationPath.value.length - 2].field.fields
-      : fields.value;
-    
-    // Get the actual fieldset from the structure
-    const actualFieldset = parentFields && parentFields[pathItem.index];
-    
-    if (actualFieldset && actualFieldset.type === 'fieldset') {
-      // Ensure the fieldset has a fields array
-      if (!actualFieldset.fields) {
-        actualFieldset.fields = [];
-        return;
-      }
-      // Directly modify the actual fieldset's fields array
-      actualFieldset.fields.splice(index, 1);
-      // Update currentFieldset reference
-      currentFieldset.value = actualFieldset;
-      // Manually trigger update for nested fieldsets
-      nextTick(() => {
-        emitFormDataUpdate();
-      });
-    }
-  } else {
-    // Root level - modify directly
-    const currentFields = getCurrentFields();
-    currentFields.splice(index, 1);
-  }
-  
-  // Clear selection if the removed field was selected
+  const currentFields = getCurrentFieldsList();
+  if (index < 0 || index >= currentFields.length) return;
+
+  currentFields.splice(index, 1);
+
   if (selectedFieldIndex.value === index) {
     selectedFieldIndex.value = null;
-  } else if (selectedFieldIndex.value > index) {
-    // Adjust selection index if we removed a field before the selected one
+  } else if (selectedFieldIndex.value !== null && selectedFieldIndex.value > index) {
     selectedFieldIndex.value--;
   }
+
+  nextTick(() => {
+    emitFormDataUpdate();
+  });
 }
 
 function showJsonModal() {
@@ -1773,16 +1832,16 @@ function applyJsonDraft() {
     formName.value = parsed.name;
   }
 
-  fields.value = parsed.fields.map(field => {
-    const cleanField = { ...field };
-    delete cleanField.updateKey;
+  fields.value = parsed.fields.map((field) => {
+    const cleanField = cloneFieldForBuilder(field);
     initializeFieldDefaults(cleanField);
     return cleanField;
   });
 
-  if (selectedFieldIndex.value != null && (selectedFieldIndex.value < 0 || selectedFieldIndex.value >= fields.value.length)) {
-    selectedFieldIndex.value = null;
-  }
+  navigationPath.value = [];
+  currentFieldsetIndex.value = null;
+  currentFieldset.value = null;
+  selectedFieldIndex.value = null;
 
   closeJsonModal();
 }
@@ -1913,93 +1972,79 @@ function removeValidationValue(ruleIndex, valueIndex) {
   }
 }
 
+function selectFirstChildInCurrentSection() {
+  const children = getCurrentFieldsList();
+  if (children.length > 0) {
+    selectedFieldIndex.value = 0;
+    configSections.value.basic = true;
+  } else {
+    selectedFieldIndex.value = null;
+  }
+}
+
 // Navigation methods for managing nested fieldsets
 function manageSection(fieldIndex) {
-  const currentFields = getCurrentFields();
+  const currentFields = getCurrentFieldsList();
   const field = currentFields[fieldIndex];
 
   if (field && field.type === 'fieldset') {
-    // Initialize the fieldset's fields array if it doesn't exist
-    if (!field.fields) {
+    if (!Array.isArray(field.fields)) {
       field.fields = [];
     }
-    
-    // Set current fieldset
-    currentFieldsetIndex.value = fieldIndex;
-    currentFieldset.value = field;
-    
-    // Add to navigation path
+
     navigationPath.value.push({
       index: fieldIndex,
       label: field.label || 'Unnamed Section',
-      field: field
     });
-    
-    // Switch to fieldset view
-    selectedFieldIndex.value = null;
+
+    currentFieldsetIndex.value = fieldIndex;
+    currentFieldset.value = resolveFieldsetByPath();
+    // Enter section → select first child and open Field Configuration
+    selectFirstChildInCurrentSection();
   }
 }
 
 function navigateToLevel(level) {
   if (level === -1) {
-    // Navigate back to root
     navigationPath.value = [];
     currentFieldsetIndex.value = null;
     currentFieldset.value = null;
     selectedFieldIndex.value = null;
   } else {
-    // Navigate to specific level
     navigationPath.value = navigationPath.value.slice(0, level + 1);
-    if (navigationPath.value.length > 0) {
-      const lastPathItem = navigationPath.value[navigationPath.value.length - 1];
-      currentFieldsetIndex.value = lastPathItem.index;
-      currentFieldset.value = lastPathItem.field;
-    } else {
-      currentFieldsetIndex.value = null;
-      currentFieldset.value = null;
-    }
-    selectedFieldIndex.value = null;
+    rebindNavigationPath();
+    selectFirstChildInCurrentSection();
   }
 }
 
-// Get current fields based on navigation state
+/**
+ * Click a section in the nav tree: open that section's interior and
+ * select the first field inside so Field Configuration is ready.
+ */
+function navigateIntoSectionFromNav(pathIndex) {
+  if (pathIndex < 0 || pathIndex >= navigationPath.value.length) return;
+
+  navigationPath.value = navigationPath.value.slice(0, pathIndex + 1);
+  rebindNavigationPath();
+  selectFirstChildInCurrentSection();
+}
+
+// Get current fields based on navigation state (always from live fields.value)
 function getCurrentFields() {
-  if (navigationPath.value.length === 0) {
-    return fields.value;
-  } else {
-    // Get the actual fieldset from the structure to ensure we have the right reference
-    const pathItem = navigationPath.value[navigationPath.value.length - 1];
-    const parentFields = navigationPath.value.length > 1 
-      ? navigationPath.value[navigationPath.value.length - 2].field.fields
-      : fields.value;
-    
-    const actualFieldset = parentFields && parentFields[pathItem.index];
-    
-    if (actualFieldset && actualFieldset.type === 'fieldset') {
-      // Ensure the fieldset has a fields array initialized
-      if (!actualFieldset.fields) {
-        actualFieldset.fields = [];
-      }
-      // Update currentFieldset reference to the actual fieldset
-      currentFieldset.value = actualFieldset;
-      return actualFieldset.fields;
-    }
-    
-    // Fallback: ensure currentFieldset has fields array
-    if (currentFieldset.value && !currentFieldset.value.fields) {
-      currentFieldset.value.fields = [];
-    }
-    return currentFieldset.value?.fields || [];
-  }
+  return getCurrentFieldsList();
 }
 
 // Computed property for the currently selected field
 const selectedField = computed(() => {
-  if (selectedFieldIndex.value === null) return null;
-  const currentFields = getCurrentFields();
+  if (selectedFieldIndex.value === null || selectedFieldIndex.value === undefined) {
+    return null;
+  }
+  const currentFields = getCurrentFieldsList();
   const field = currentFields[selectedFieldIndex.value];
+  if (!field) {
+    return null;
+  }
 
-  // Initialize default values if they don't exist
   if (field.show === undefined) {
     field.show = 'true';
   }
@@ -2010,9 +2055,9 @@ const selectedField = computed(() => {
     field.parse = 'true';
   }
   if (field.required === undefined) {
-    field.required = "false";
+    field.required = 'false';
   }
-  
+
   return field;
 });
 
@@ -2022,276 +2067,13 @@ const isFieldNameValid = computed(() => {
   return /^[a-zA-Z0-9_-]+$/.test(selectedField.value.name);
 });
 
-function getFieldJson(field) {
-  if (!field) return {};
-  
-  // Only include the properties we want in the export
-  const base = {
-    name: field.name,
-    label: field.label,
-    type: field.type,
-  };
-
-  // Only include optional fields if they have meaningful values
-  if (field.placeholder && field.placeholder.trim() !== '') {
-    base.placeholder = field.placeholder;
-  }
-  if (field.value !== null && field.value !== undefined && field.value !== '') {
-    base.value = field.value;
-  }
-  if (field.help && field.help.trim() !== '') {
-    base.help = field.help;
-  }
-  if (field.info && field.info.trim() !== '') {
-    base.info = field.info;
-  }
-
-  // Legacy layout: always emit columns (number), never width.
-  // Prefer UI width; fall back to columns so width-only forms still convert correctly.
-  const columns = parseInt(field.width ?? field.columns ?? '12', 10);
-  base.columns = Number.isNaN(columns) ? 12 : columns;
-
-  const offset = parseInt(field.offset ?? '0', 10);
-  base.offset = Number.isNaN(offset) ? 0 : offset;
-
-  if (field.forceRow) {
-    base.forceRow = field.forceRow;
-  }
-  if (field.enableValidate !== undefined) {
-    base.enableValidate = field.enableValidate;
-  }
-  if (field.validationType !== undefined) {
-    base.validationType = field.validationType;
-  }
-
-  // Legacy array: false when off; object when allowDuplication or type === 'array'
-  const duplicationEnabled =
-    field.allowDuplication === true ||
-    field.allowDuplication === 'true' ||
-    field.type === 'array';
-  if (duplicationEnabled) {
-    base.array = {
-      min: field.arrayMin ?? 1,
-      max: field.arrayMax ?? 52,
-      duplicate: field.arrayDuplicate ?? {
-        enable: field.duplicateEnable || 'auto',
-        label: '',
-        clone: field.duplicateClone !== undefined ? field.duplicateClone : true
-      },
-      remove: field.arrayRemove ?? {
-        enable: field.removeEnable || 'auto',
-        label: ''
-      }
-    };
-  } else {
-    base.array = false;
-  }
-
-  // Add type-specific properties
-  switch (field.type) {
-    case 'select':
-    case 'combobox':
-    case 'radio':
-      base.options = field.options || [];
-      if (field.multiple) {
-        base.multiple = field.multiple;
-      }
-      break;
-    case 'range':
-      if (field.min !== undefined && field.min !== 0) {
-        base.min = field.min;
-      }
-      if (field.max !== undefined && field.max !== 100) {
-        base.max = field.max;
-      }
-      if (field.step !== undefined && field.step !== 1) {
-        base.step = field.step;
-      }
-      break;
-    case 'fieldset':
-      // Always include fields array for fieldsets, even if empty
-      if (field.fields && Array.isArray(field.fields)) {
-        const nestedFields = field.fields.map(getFieldJson).filter(field => field && Object.keys(field).length > 0);
-        if (nestedFields.length > 0) {
-          base.fields = nestedFields;
-        }
-      }
-      break;
-    case 'array':
-      // array shape already set above from allowDuplication / type
-      break;
-    case 'checkbox':
-    case 'switch':
-      base.type = field.booleanType || field.type || 'checkbox';
-      base.value = field.value || 'false';
-      base.showColumn = true;
-      base.options = field.options && field.options.length === 2
-        ? [
-            { label: field.options[0].label, value: field.options[0].value },
-            { label: field.options[1].label, value: field.options[1].value }
-          ]
-        : [
-            { label: 'false', value: 'false' },
-            { label: 'true', value: 'true' }
-          ];
-      break;
-  }
-
-  // Add conditions (only include if not default true values)
-  if (field.show !== undefined) {
-    if (field.show === 'true') {
-      // Don't include default true value
-    } else if (field.show === 'false') {
-      base.show = false;
-    } else {
-      base.show = field.show;
-    }
-  }
-  if (field.edit !== undefined) {
-    if (field.edit === 'true') {
-      // Don't include default true value
-    } else if (field.edit === 'false') {
-      base.edit = false;
-    } else {
-      base.edit = field.edit;
-    }
-  }
-  if (field.parse !== undefined) {
-    if (field.parse === 'true') {
-      // Don't include default true value
-    } else if (field.parse === 'false') {
-      base.parse = false;
-    } else {
-      base.parse = field.parse;
-    }
-  }
-  // Handle required property - only include if explicitly set to true or conditional
-  // If undefined or 'false', don't include it (defaults to false)
-  if (field.required !== undefined) {
-    if (field.required === 'true' || field.required === true) {
-      base.required = true;
-    } else if (field.required === 'false' || field.required === false) {
-      // Don't include default false value - field is not required
-    } else {
-      // Conditional logic or other non-boolean value - include it
-      base.required = field.required;
-    }
-  }
-  // If required is undefined, don't include it (field is not required by default)
-
-  // Add conditional logic groups (overrides the above conditions)
-  if (field.show === 'conditional' && field.showGroups) {
-    base.show = field.showGroups;
-  }
-  if (field.edit === 'conditional' && field.editGroups) {
-    base.edit = field.editGroups;
-  }
-  if (field.parse === 'conditional' && field.parseGroups) {
-    base.parse = field.parseGroups;
-  }
-  if (field.required === 'conditional' && field.requiredGroups) {
-    base.required = field.requiredGroups;
-  }
-
-  // Add validation properties
-  if (field.enableValidate && field.validate && field.validate.length > 0) {
-    const validationRules = field.validate.map(rule => {
-      const validationRule = {
-        type: rule.type || 'none'
-      };
-      
-      // Add validation type-specific properties
-      switch (rule.type) {
-        case 'pattern':
-          if (rule.pattern) {
-            validationRule.pattern = rule.pattern;
-          }
-          if (rule.flags) {
-            validationRule.flags = rule.flags;
-          }
-          break;
-        case 'length':
-          if (rule.min !== undefined) {
-            validationRule.min = rule.min;
-          }
-          if (rule.max !== undefined) {
-            validationRule.max = rule.max;
-          }
-          break;
-        case 'numeric':
-          if (rule.min !== undefined) {
-            validationRule.min = rule.min;
-          }
-          if (rule.max !== undefined) {
-            validationRule.max = rule.max;
-          }
-          break;
-        case 'matches':
-          if (rule.name) {
-            validationRule.name = rule.name;
-          }
-          break;
-        case 'matchesfieldvalue':
-          if (rule.name) {
-            validationRule.name = rule.name;
-          }
-          if (rule.values && rule.values.length > 0) {
-            validationRule.values = rule.values.filter(v => v !== '');
-          }
-          break;
-      }
-
-      // Add conditions
-      if (rule.conditions !== undefined) {
-        validationRule.conditions = rule.conditions;
-      }
-
-      // Add error message
-      if (rule.message) {
-        validationRule.message = rule.message;
-      }
-
-      return validationRule;
-    }).filter(rule => rule.type !== 'none');
-    
-    if (validationRules.length > 0) {
-      base.validate = validationRules;
-    }
-  }
-
-  // Legacy validation properties (for backward compatibility)
-  if (field.minLength !== undefined) {
-    base.minLength = field.minLength;
-  }
-  if (field.maxLength !== undefined) {
-    base.maxLength = field.maxLength;
-  }
-  if (field.pattern) {
-    base.pattern = field.pattern;
-  }
-  //TODO
-  // if (field.validation) {
-  //   base.validation = field.validation;
-  // }
-
-  return base;
-}
-
 const generatedJson = computed(() => {
-  return JSON.stringify({
-    name: formName.value,
-    files: false,
-    fields: (fields.value || []).map(getFieldJson).filter(field => field && Object.keys(field).length > 0)
-  }, null, 2);
+  return JSON.stringify(buildFormJson(formName.value, fields.value), null, 2);
 });
 
 // Computed property for form configuration used in preview
 const formConfigForPreview = computed(() => {
-  return {
-    name: formName.value,
-    files: false,
-    fields: (fields.value || []).map(getFieldJson).filter(field => field && Object.keys(field).length > 0)
-  };
+  return buildFormJson(formName.value, fields.value);
 });
 
 // Simple watcher for fields changes (like original FormBuilder)
@@ -2304,6 +2086,28 @@ watch(
     }
   },
   { deep: true }
+);
+
+// When Allow Duplication is enabled, seed Graphene-aligned array defaults
+watch(
+  () => selectedField.value?.allowDuplication,
+  (enabled) => {
+    const field = selectedField.value;
+    if (!field) return;
+    if (enabled === true || enabled === 'true') {
+      field.arrayMin = field.arrayMin ?? 1;
+      field.arrayMax = field.arrayMax ?? 5;
+      field.duplicateEnable = field.duplicateEnable || 'auto';
+      field.removeEnable = field.removeEnable || 'auto';
+      field.duplicateClone = field.duplicateClone !== undefined ? field.duplicateClone : false;
+      if (!field.arrayDuplicate) {
+        field.arrayDuplicate = { enable: 'auto', label: '', clone: false };
+      }
+      if (!field.arrayRemove) {
+        field.arrayRemove = { enable: 'auto', label: '' };
+      }
+    }
+  }
 );
 
 // Watch for field type changes to update field properties
@@ -2356,12 +2160,12 @@ watch(
       }
       if (newType === 'array') {
         field.arrayMin = field.arrayMin ?? 1;
-        field.arrayMax = field.arrayMax ?? 52;
+        field.arrayMax = field.arrayMax ?? 5;
         field.duplicateEnable = field.duplicateEnable || 'auto';
         field.removeEnable = field.removeEnable || 'auto';
-        field.duplicateClone = field.duplicateClone !== undefined ? field.duplicateClone : true;
+        field.duplicateClone = field.duplicateClone !== undefined ? field.duplicateClone : false;
         if (!field.arrayDuplicate) {
-          field.arrayDuplicate = { enable: 'auto', label: '', clone: true };
+          field.arrayDuplicate = { enable: 'auto', label: '', clone: false };
         }
         if (!field.arrayRemove) {
           field.arrayRemove = { enable: 'auto', label: '' };
@@ -2563,23 +2367,63 @@ function cloneFieldForBuilder(field) {
   return cleanField;
 }
 
+function mapConditionPropToUi(field, key, groupsKey) {
+  const val = field[key];
+  if (val === undefined || val === null) {
+    field[key] = key === 'required' ? 'false' : 'true';
+    return;
+  }
+  if (val === true) {
+    field[key] = 'true';
+    return;
+  }
+  if (val === false) {
+    field[key] = 'false';
+    return;
+  }
+  // Graphene string aliases: "show" | "edit" | "parse" — keep as-is for export round-trip
+  if (typeof val === 'string') {
+    if (['show', 'edit', 'parse', 'required'].includes(val) || val.startsWith('method:')) {
+      return;
+    }
+    if (val === 'true' || val === 'false' || val === 'conditional') {
+      return;
+    }
+  }
+  if (Array.isArray(val) || (typeof val === 'object' && val !== null)) {
+    field[groupsKey] = Array.isArray(val) ? val : [val];
+    field[key] = 'conditional';
+  }
+}
+
+function normalizeValidateRulesForUi(validate) {
+  if (!Array.isArray(validate)) return validate;
+  return validate.map((rule) => {
+    const next = { ...rule };
+    // Graphene regex → UI pattern; keep regex too for dual-read
+    if (next.type === 'pattern') {
+      if (next.regex && !next.pattern) {
+        next.pattern = next.regex;
+      }
+    }
+    // Graphene matches + value[] → UI matchesfieldvalue when value list present without only name-match intent
+    if (next.type === 'matches' && (Array.isArray(next.value) || Array.isArray(next.values))) {
+      next.type = 'matchesfieldvalue';
+      next.values = (next.values || next.value || []).map(String);
+      delete next.value;
+    }
+    return next;
+  });
+}
+
 // Helper function to initialize default values for a field (including nested fields in fieldsets)
 function initializeFieldDefaults(field) {
   if (!field) return;
-  
-  // Initialize default values if they don't exist
-  if (field.show === undefined) {
-    field.show = 'true';
-  }
-  if (field.edit === undefined) {
-    field.edit = 'true';
-  }
-  if (field.parse === undefined) {
-    field.parse = 'true';
-  }
-  if (field.required === undefined) {
-    field.required = 'false';
-  }
+
+  mapConditionPropToUi(field, 'show', 'showGroups');
+  mapConditionPropToUi(field, 'edit', 'editGroups');
+  mapConditionPropToUi(field, 'parse', 'parseGroups');
+  mapConditionPropToUi(field, 'required', 'requiredGroups');
 
   // Layout: columns (legacy) or width (newer builder) → internal width for UI
   if (field.columns !== undefined && field.columns !== null) {
@@ -2589,12 +2433,11 @@ function initializeFieldDefaults(field) {
     field.width = '12';
   }
 
-  // Default offset to 0 when missing
   if (field.offset === undefined || field.offset === null || field.offset === '') {
     field.offset = '0';
   }
 
-  // Legacy array → internal allowDuplication / min / max (preserve duplicate/remove for round-trip)
+  // Legacy array → internal allowDuplication / min / max (preserve duplicate/remove/add for round-trip)
   if (field.array && typeof field.array === 'object' && !Array.isArray(field.array)) {
     field.allowDuplication = true;
     if (field.array.min !== undefined) {
@@ -2618,15 +2461,30 @@ function initializeFieldDefaults(field) {
         field.removeEnable = field.array.remove.enable;
       }
     }
+    if (field.array.add) {
+      field.arrayAdd = field.array.add;
+    }
+    if (field.array.append) {
+      field.arrayAppend = field.array.append;
+    }
   } else if (field.array === false) {
     field.allowDuplication = false;
   } else if (field.allowDuplication === undefined) {
     field.allowDuplication = false;
   }
-  
-  // Recursively initialize nested fields in fieldsets
-  if (field.type === 'fieldset' && field.fields && Array.isArray(field.fields)) {
-    field.fields.forEach(nestedField => {
+
+  if (Array.isArray(field.validate) && field.validate.length > 0) {
+    field.validate = normalizeValidateRulesForUi(field.validate);
+    if (field.enableValidate === undefined) {
+      field.enableValidate = true;
+    }
+  }
+
+  if (field.type === 'fieldset') {
+    if (!Array.isArray(field.fields)) {
+      field.fields = [];
+    }
+    field.fields.forEach((nestedField) => {
       initializeFieldDefaults(nestedField);
     });
   }
@@ -2636,36 +2494,35 @@ function initializeFieldDefaults(field) {
 watch(() => props.formData, (newFormData) => {
   if (isUpdatingFromProps.value) return;
   isUpdatingFromProps.value = true;
-  
+
   if (newFormData) {
     if (newFormData.fields && Array.isArray(newFormData.fields)) {
-      // Clean the fields by removing internal properties like updateKey
-      fields.value = newFormData.fields.map(field => {
+      fields.value = newFormData.fields.map((field) => {
         const cleanField = cloneFieldForBuilder(field);
-        // Initialize default values for all fields (including nested ones)
         initializeFieldDefaults(cleanField);
         return cleanField;
       });
+      // Rebind breadcrumb indexes to the new live tree (never keep stale field object refs)
+      rebindNavigationPath();
     }
     if (newFormData.name) {
       formName.value = newFormData.name;
     }
   }
-  
-  // Reset flag after a short delay
-  setTimeout(() => {
+
+  nextTick(() => {
     isUpdatingFromProps.value = false;
-  }, 100);
+  });
 }, { deep: true, immediate: true });
 
 // Helper function to emit form data updates
 function emitFormDataUpdate() {
   if (isUpdatingFromProps.value) return;
-  
-  emit('update:formData', {
-    name: formName.value,
-    files: false,
-    fields: (fields.value || []).map(getFieldJson).filter(field => field && Object.keys(field).length > 0)
+
+  isUpdatingFromProps.value = true;
+  emit('update:formData', buildFormJson(formName.value, fields.value));
+  nextTick(() => {
+    isUpdatingFromProps.value = false;
   });
 }
 

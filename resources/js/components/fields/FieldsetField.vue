@@ -43,7 +43,7 @@
           <ArrayField
             v-if="field.array"
             :field="field"
-            :value="internalValue[field.name] || []"
+            :value="Array.isArray(internalValue[field.name]) ? internalValue[field.name] : []"
             :disabled="disabled || field.disabled"
             :edit="edit && shouldEditField(field, combinedData)"
             @update:value="(value) => handleChildFieldChange(field.name, value)"
@@ -241,34 +241,108 @@ const handleChildValidationSuccess = (fieldName, validationData) => {
   validate();
 };
 
-watch(() => props.value, (newValue) => {
-  internalValue.value = newValue || {};
-}, { immediate: true });
+function getDefaultChildValue(field) {
+  if (!field) return '';
 
-watch(() => props.validate, () => {
-  validate();
-}, { deep: true });
+  if (field.array) {
+    const rawMin = field.array.min;
+    const hasExplicitMin = rawMin !== undefined && rawMin !== null && rawMin !== '';
+    const minItems = hasExplicitMin ? Number(rawMin) : 1;
+    const count = Number.isFinite(minItems) ? Math.max(minItems, 0) : 1;
+    if (field.type === 'fieldset') {
+      return count === 0 ? [] : Array.from({ length: count }, () => ({}));
+    }
+    return count === 0 ? [] : Array.from({ length: count }, () => '');
+  }
 
-watch(() => props.fields, () => {
-  // Re-validate when fields change
-  validate();
-}, { deep: true });
+  if (field.type === 'fieldset') {
+    return {};
+  }
 
-// Initialize internalValue with field values from props.value or field defaults
-watch(() => props.fields, (newFields) => {
-  if (newFields && newFields.length > 0) {
-    const initialValues = {};
-    newFields.forEach(field => {
-      if (field.name) {
-        // Use value from props.value if available, otherwise use field's default value
-        initialValues[field.name] = props.value && props.value[field.name] !== undefined 
-          ? props.value[field.name] 
-          : field.value || '';
+  if (field.type === 'checkbox' || field.type === 'switch' || field.type === 'boolean') {
+    return field.value !== undefined && field.value !== null ? field.value : 'false';
+  }
+
+  if (['select', 'radio', 'combobox'].includes(field.type) && field.multiple) {
+    return [];
+  }
+
+  return field.value !== undefined && field.value !== null ? field.value : '';
+}
+
+function mergeFieldsetValue(incoming) {
+  const base =
+    incoming && typeof incoming === 'object' && !Array.isArray(incoming) ? { ...incoming } : {};
+  const fields = props.fields || [];
+  fields.forEach((field) => {
+    if (!field?.name) return;
+    if (base[field.name] !== undefined) return;
+    base[field.name] = getDefaultChildValue(field);
+  });
+  return base;
+}
+
+watch(
+  () => props.value,
+  (newValue) => {
+    internalValue.value = mergeFieldsetValue(newValue);
+  },
+  { immediate: true, deep: true }
+);
+
+watch(
+  () => props.validate,
+  () => {
+    validate();
+  },
+  { deep: true }
+);
+
+// Keep child defaults in sync when field descriptors change; never clobber arrays with ''
+watch(
+  () => props.fields,
+  (newFields) => {
+    if (!newFields || newFields.length === 0) return;
+    const current =
+      internalValue.value && typeof internalValue.value === 'object' && !Array.isArray(internalValue.value)
+        ? { ...internalValue.value }
+        : {};
+    let changed = false;
+    newFields.forEach((field) => {
+      if (!field?.name) return;
+      const fromProps =
+        props.value && typeof props.value === 'object' && !Array.isArray(props.value)
+          ? props.value[field.name]
+          : undefined;
+      if (fromProps !== undefined) {
+        if (current[field.name] !== fromProps) {
+          current[field.name] = fromProps;
+          changed = true;
+        }
+        return;
+      }
+      if (current[field.name] === undefined || current[field.name] === '') {
+        // '' is wrong for array/fieldset children — replace with proper default
+        const needsArray = !!field.array;
+        const needsObject = field.type === 'fieldset' && !field.array;
+        if (
+          current[field.name] === undefined ||
+          (needsArray && !Array.isArray(current[field.name])) ||
+          (needsObject && (typeof current[field.name] !== 'object' || Array.isArray(current[field.name])))
+        ) {
+          current[field.name] = getDefaultChildValue(field);
+          changed = true;
+        }
       }
     });
-    internalValue.value = { ...internalValue.value, ...initialValues };
-  }
-}, { immediate: true });
+    if (changed) {
+      internalValue.value = current;
+      emit('update:value', internalValue.value);
+    }
+    validate();
+  },
+  { immediate: true, deep: true }
+);
 
 onMounted(() => {
   if (props.autofocus) {
